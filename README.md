@@ -61,18 +61,18 @@ Os nomes estão no site, com link para cada nota fiscal no portal da Câmara.
 
 ## Como rodar
 
-Precisa só de Java 21. Não há nenhuma dependência de execução: o cliente HTTP é
+Para compilar, instale o JDK 21 e o Maven. Não há nenhuma dependência de execução: o cliente HTTP é
 o do próprio JDK, o leitor de CSV é escrito aqui e o HTML e o JSON são montados
 na mão. As únicas dependências são de teste (JUnit 5).
 
 ```bash
-mvn -B test                                        # 106 testes
-mvn -B package
+mvn -B -ntp verify
 java -jar target/radar-da-cota.jar --demo --saida site
 ```
 
 O `--demo` gera o site a partir de uma amostra sintética, sem tocar a internet.
-É o que roda no CI a cada push, para garantir que o gerador não quebrou.
+O CI roda os testes e confere os três arquivos da demo em pull requests para
+`main`, sem baixar notas reais nem publicar no Pages.
 
 Contra o arquivo real:
 
@@ -91,6 +91,19 @@ java -jar target/radar-da-cota.jar --ano 2026 --saida site
 
 O arquivo do ano tem 43 MB e descompacta em memória, sem gravar em disco. O
 processo inteiro leva cerca de 4 segundos.
+
+## Atualização automática e recuperação
+
+O GitHub Actions busca os dados e publica no Pages na segunda-feira (agendado
+para 06h em Brasília), ou sob demanda em **Actions → Atualizar o radar → Run workflow**
+na branch `main`. Se `gerar` falhar, `publicar` é pulado; a última publicação não é substituída.
+
+Em [7 de dezembro de 2026](https://github.com/GuiNascimento77/radar-da-cota/actions/runs/47934009498),
+o Maven Central retornou HTTP 429 ao baixar o `maven-resources-plugin:3.4.0`,
+antes dos testes e da geração. O build agora repete apenas erros de download
+429 do Maven Central, após 30 e 60 segundos, no máximo. Se o limite persistir,
+aguarde antes de executar novamente. Para outros erros, confira o primeiro
+passo que falhou em `gerar`; repetir o workflow não corrige falhas de teste.
 
 ## De onde vêm os dados
 
