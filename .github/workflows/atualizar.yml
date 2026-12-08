@@ -8,38 +8,44 @@ on:
     # Para atualizar na hora, use o botao "Run workflow" (workflow_dispatch).
     - cron: "0 9 * * 1"
   workflow_dispatch:
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('radar-pr-{0}', github.event.pull_request.number) || 'pages' }}
   cancel-in-progress: false
 
 jobs:
   gerar:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6.1.0
         with:
           java-version: "21"
           distribution: temurin
           cache: maven
 
-      - name: Rodar os testes
-        run: mvn -B test
-
-      - name: Empacotar
-        run: mvn -B package -DskipTests
+      - name: Testar e empacotar
+        run: bash scripts/verificar-maven.sh
 
       - name: Conferir o gerador com a amostra de demonstracao
-        run: java -jar target/radar-da-cota.jar --demo --saida /tmp/demo
+        run: |
+          DEMO="$(mktemp -d)"
+          java -jar target/radar-da-cota.jar --demo --saida "$DEMO"
+          for arquivo in index.html dados.json alertas.json; do
+            test -s "$DEMO/$arquivo"
+          done
 
       - name: Baixar as notas do ano e gerar o site
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           ANO="$(date -u +%Y)"
           # Em janeiro o arquivo do ano novo ainda pode nao existir.
@@ -47,15 +53,20 @@ jobs:
           java -jar target/radar-da-cota.jar --ano "$ANO" --saida site \
             || java -jar target/radar-da-cota.jar --ano "$((ANO - 1))" --saida site
 
-      - uses: actions/configure-pages@v5
-
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           path: site
 
   publicar:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: gerar
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
